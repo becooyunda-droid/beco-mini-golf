@@ -2,109 +2,34 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-
 const PORT = process.env.PORT || 3000;
 const ROOT = path.join(__dirname, 'public');
 const rooms = new Map();
-const W = 900, H = 560;
-const holes = [
-  { start:[105,280], cup:[790,280], walls:[[35,35,865,18],[35,507,865,18],[35,35,18,490],[847,35,18,490]], blocks:[[310,95,28,160],[520,305,28,160]], sand:[[390,350,105,95]], water:[[590,95,105,90]], par:3 },
-  { start:[105,450], cup:[790,105], walls:[[35,35,865,18],[35,507,865,18],[35,35,18,490],[847,35,18,490]], blocks:[[260,180,260,22],[620,270,22,170]], sand:[[330,300,130,90]], water:[[620,75,120,110]], par:4 },
-  { start:[105,280], cup:[790,280], walls:[[35,35,865,18],[35,507,865,18],[35,35,18,490],[847,35,18,490]], blocks:[[250,70,24,175],[250,315,24,175],[460,180,24,200],[670,70,24,175],[670,315,24,175]], sand:[[360,65,100,90],[520,400,100,85]], water:[[390,220,120,120]], par:5 }
+const W=900,H=560;
+const border=[[35,35,830,18],[35,507,830,18],[35,35,18,490],[847,35,18,490]];
+const holes=[
+ {name:'Garden Run',start:[105,280],cup:[790,280],walls:border,blocks:[[245,70,24,155],[245,335,24,155],[420,145,24,270],[590,35,24,155],[590,370,24,155]],sand:[[300,65,95,82],[300,410,95,82],[650,220,95,120]],water:[[470,55,95,70]],bumpers:[[350,280,18],[690,115,18]],ramps:[[120,190,120,80,0],[650,370,110,75,1]],par:4},
+ {name:'S-Curve',start:[105,450],cup:[790,105],walls:border,blocks:[[220,90,24,300],[220,90,330,24],[526,90,24,230],[350,296,200,24],[350,296,24,165],[350,437,310,24],[636,250,24,210]],sand:[[275,140,85,90],[545,340,75,75]],water:[[690,65,90,90]],bumpers:[[470,190,16],[700,450,18]],ramps:[[110,365,100,85,1],[675,120,100,80,0]],par:5},
+ {name:'Twin Bridges',start:[105,280],cup:[790,280],walls:border,blocks:[[220,70,24,160],[220,330,24,160],[400,35,24,175],[400,350,24,175],[590,70,24,160],[590,330,24,160]],sand:[[285,215,95,125],[500,215,70,125]],water:[[350,70,75,80],[500,410,75,80]],bumpers:[[310,120,17],[540,440,17]],ramps:[[260,360,120,70,0],[480,100,120,70,1]],par:5},
+ {name:'Water Maze',start:[105,105],cup:[790,455],walls:border,blocks:[[205,35,24,300],[205,335,220,24],[401,145,24,214],[520,145,24,300],[520,145,180,24],[676,145,24,170],[680,430,167,24]],sand:[[265,390,110,85],[575,345,85,70]],water:[[270,75,110,95],[570,210,105,95],[700,345,90,65]],bumpers:[[455,105,18],[750,230,18]],ramps:[[95,185,95,75,0],[720,365,100,55,1]],par:6},
+ {name:'Pinball Green',start:[105,280],cup:[790,280],walls:border,blocks:[[260,35,20,160],[260,365,20,160],[430,35,20,160],[430,365,20,160],[600,35,20,160],[600,365,20,160]],sand:[[300,220,80,120],[470,220,80,120],[640,220,80,120]],water:[[390,55,65,70],[560,435,65,60]],bumpers:[[345,175,22],[510,385,22],[680,175,22]],ramps:[[115,100,100,65,1],[700,395,100,65,0]],par:5},
+ {name:'Rocky Pass',start:[105,455],cup:[790,105],walls:border,blocks:[[190,35,24,270],[190,305,185,24],[351,150,24,179],[351,150,250,24],[577,150,24,270],[577,396,180,24],[733,250,24,170]],sand:[[245,370,90,75],[430,205,100,80],[625,65,80,65]],water:[[390,420,95,70]],bumpers:[[300,120,17],[690,335,18]],ramps:[[95,365,90,70,0],[760,175,70,70,1]],par:6},
+ {name:'Canyon Loop',start:[105,280],cup:[790,280],walls:border,blocks:[[230,35,24,210],[230,315,24,210],[230,35,270,24],[476,35,24,150],[476,375,24,150],[476,135,210,24],[662,135,24,290],[662,401,185,24]],sand:[[290,260,105,85],[520,190,95,80]],water:[[350,65,80,65],[540,430,100,60]],bumpers:[[410,280,20],[720,220,17]],ramps:[[95,190,100,75,1],[700,435,100,55,0]],par:5},
+ {name:'Spiral Garden',start:[105,450],cup:[790,105],walls:border,blocks:[[210,80,24,400],[210,80,450,24],[636,80,24,280],[400,180,260,24],[400,180,24,200],[400,356,260,24],[636,356,24,85]],sand:[[275,120,95,75],[485,260,90,75],[690,410,100,70]],water:[[300,390,95,70],[700,80,95,80]],bumpers:[[550,120,18],[460,430,18]],ramps:[[95,365,100,75,0],[700,180,110,70,1]],par:6},
+ {name:'Grand Finale',start:[105,280],cup:[790,280],walls:border,blocks:[[205,35,22,170],[205,355,22,170],[350,110,22,340],[500,35,22,170],[500,355,22,170],[650,110,22,340]],sand:[[250,220,80,120],[405,55,75,70],[555,435,75,70],[700,220,75,120]],water:[[370,420,90,65],[535,75,90,65]],bumpers:[[285,120,18],[445,280,20],[585,440,18],[735,120,18]],ramps:[[100,175,90,75,1],[710,335,100,75,0]],par:6}
 ];
-function freshRoom(code, host) { return { code, players:[host], hole:0, turn:0, balls:[], strokes:[], status:'lobby', shotActive:false }; }
-function resetHole(room) {
-  const h=holes[room.hole];
-  room.balls=room.players.map((p,i)=>({x:h.start[0],y:h.start[1]+(i-(room.players.length-1)/2)*27,vx:0,vy:0,holed:false}));
-  room.strokes=room.players.map(()=>0); room.turn=0; room.status='playing'; room.shotActive=false;
-}
-function send(ws,obj){ if(ws.readyState===1) ws.send(JSON.stringify(obj)); }
-function publicState(room){return {type:'state',code:room.code,status:room.status,hole:room.hole+1,holeCount:holes.length,turn:room.turn,players:room.players.map((p,i)=>({id:p.id,name:p.name,strokes:room.strokes[i]||0,holed:!!(room.balls[i]&&room.balls[i].holed)})),balls:room.balls,course:holes[room.hole]};}
-function broadcast(room){const s=JSON.stringify(publicState(room)); room.players.forEach(p=>{if(p.ws.readyState===1)p.ws.send(s)});}
-function sendError(ws,message){send(ws,{type:'error',message});}
-function collide(ball, course){
-  for(const [x,y,w,h] of course.walls.concat(course.blocks)){
-    const nx=Math.max(x,Math.min(ball.x,x+w)), ny=Math.max(y,Math.min(ball.y,y+h));
-    let dx=ball.x-nx,dy=ball.y-ny,d=Math.hypot(dx,dy);
-    if(d<9){if(d===0){dx=1;dy=0;d=1;} const push=9-d; ball.x+=dx/d*push;ball.y+=dy/d*push; const dot=ball.vx*dx/d+ball.vy*dy/d;if(dot<0){ball.vx-=1.72*dot*dx/d;ball.vy-=1.72*dot*dy/d;}}
-  }
-}
-function step(room,dt){
-  if(room.status!=='playing' || !room.shotActive) return;
-  const course=holes[room.hole]; let moving=false;
-  room.balls.forEach((b,i)=>{
-    if(b.holed)return;
-    b.x+=b.vx*dt; b.y+=b.vy*dt; collide(b,course);
-    for(const [x,y,w,h] of course.water){
-      if(b.x>x&&b.x<x+w&&b.y>y&&b.y<y+h){
-        b.x=course.start[0]; b.y=course.start[1]+(i-(room.players.length-1)/2)*27;
-        b.vx=0; b.vy=0; room.strokes[i]++;
-      }
-    }
-    let slow=Math.exp(-1.55*dt);
-    for(const [x,y,w,h] of course.sand) if(b.x>x&&b.x<x+w&&b.y>y&&b.y<y+h) slow=Math.exp(-4.8*dt);
-    b.vx*=slow; b.vy*=slow;
-    if(Math.hypot(b.vx,b.vy)<5){b.vx=0;b.vy=0;} else moving=true;
-    if(Math.hypot(b.x-course.cup[0],b.y-course.cup[1])<15&&Math.hypot(b.vx,b.vy)<190){
-      b.x=course.cup[0]; b.y=course.cup[1]; b.vx=0; b.vy=0; b.holed=true;
-    }
-  });
-  if(moving){ broadcast(room); return; }
-  room.shotActive=false;
-  if(room.balls.every(b=>b.holed)) room.status='holeDone';
-  else {
-    for(let n=1;n<=room.players.length;n++){
-      const next=(room.turn+n)%room.players.length;
-      if(!room.balls[next].holed){room.turn=next;break;}
-    }
-  }
-  broadcast(room);
-}
-const server=http.createServer((req,res)=>{
-  let p;
-  try { p=req.url==='/'?'/index.html':decodeURIComponent(req.url.split('?')[0]); }
-  catch { res.writeHead(400); return res.end('Bad request'); }
-  const file=path.resolve(ROOT,'.'+p);
-  if(!file.startsWith(path.resolve(ROOT)+path.sep) && file!==path.resolve(ROOT,'index.html')){res.writeHead(403);return res.end();}
-  fs.readFile(file,(e,data)=>{
-    if(e){res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'});return res.end('Not found: '+p);}
-    const ext=path.extname(file);
-    const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'};
-    res.writeHead(200,{'Content-Type':types[ext]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);
-  });
-});
-const wss=new WebSocketServer({server});
-wss.on('connection',ws=>{
-  ws.on('message',raw=>{
-    let m; try{m=JSON.parse(raw)}catch{return sendError(ws,'Geçersiz mesaj.');}
-    if(m.type==='create'){
-      let code; do{code=Math.random().toString(36).slice(2,7).toUpperCase()}while(rooms.has(code));
-      const p={id:Math.random().toString(36).slice(2),name:String(m.name||'Oyuncu 1').slice(0,18),ws};
-      const room=freshRoom(code,p);rooms.set(code,room);ws.room=code;
-      send(ws,{type:'joined',id:p.id,host:true});broadcast(room);
-    } else if(m.type==='join'){
-      const room=rooms.get(String(m.code||'').toUpperCase());
-      if(!room)return sendError(ws,'Bu oda bulunamadı.');
-      if(room.status!=='lobby'||room.players.length>=4)return sendError(ws,'Oda dolu veya oyun başlamış.');
-      const p={id:Math.random().toString(36).slice(2),name:String(m.name||'Oyuncu').slice(0,18),ws};
-      room.players.push(p);ws.room=room.code;send(ws,{type:'joined',id:p.id,host:false});broadcast(room);
-    } else {
-      const room=rooms.get(ws.room);if(!room)return;
-      if(m.type==='start'&&room.players[0].ws===ws&&room.players.length>=2&&room.status==='lobby'){resetHole(room);broadcast(room);}
-      else if(m.type==='shot'&&room.status==='playing'&&!room.shotActive&&room.players[room.turn].ws===ws){
-        const b=room.balls[room.turn],a=Number(m.angle),power=Math.max(80,Math.min(430,Number(m.power)));
-        if(!b.holed&&Number.isFinite(a)&&Number.isFinite(power)){
-          b.vx=Math.cos(a)*power;b.vy=Math.sin(a)*power;room.strokes[room.turn]++;room.shotActive=true;broadcast(room);
-        }
-      } else if(m.type==='next'&&room.status==='holeDone'&&room.players[0].ws===ws){room.hole=(room.hole+1)%holes.length;resetHole(room);broadcast(room);}
-    }
-  });
-  ws.on('close',()=>{
-    const room=rooms.get(ws.room);if(!room)return;
-    room.players=room.players.filter(p=>p.ws!==ws);
-    if(!room.players.length)rooms.delete(room.code);
-    else {if(room.turn>=room.players.length)room.turn=0;if(room.status==='playing'){room.status='lobby';room.shotActive=false;}broadcast(room);}
-  });
-});
-setInterval(()=>{for(const room of rooms.values())step(room,1/60);},1000/60);
-server.listen(PORT,'0.0.0.0',()=>console.log(`BECO Mini Golf running on ${PORT}`));
+function freshRoom(code,host){return{code,players:[host],hole:0,turn:0,balls:[],strokes:[],status:'lobby',shotActive:false,lastNet:0};}
+function resetHole(r){const h=holes[r.hole];r.balls=r.players.map((p,i)=>({x:h.start[0],y:h.start[1]+(i-(r.players.length-1)/2)*25,vx:0,vy:0,holed:false}));r.strokes=r.players.map(()=>0);r.turn=0;r.status='playing';r.shotActive=false;}
+function send(ws,o){if(ws.readyState===1)ws.send(JSON.stringify(o));}
+function stateOf(r){return{type:'state',code:r.code,status:r.status,hole:r.hole+1,holeCount:holes.length,turn:r.turn,players:r.players.map((p,i)=>({id:p.id,name:p.name,strokes:r.strokes[i]||0,holed:!!(r.balls[i]&&r.balls[i].holed)})),balls:r.balls,course:holes[r.hole]};}
+function broadcast(r){const s=JSON.stringify(stateOf(r));for(const p of r.players)send(p.ws,JSON.parse(s));}
+function error(ws,message){send(ws,{type:'error',message});}
+function collideRect(b,rect){const[x,y,w,h]=rect,nx=Math.max(x,Math.min(b.x,x+w)),ny=Math.max(y,Math.min(b.y,y+h));let dx=b.x-nx,dy=b.y-ny,d=Math.hypot(dx,dy);if(d<9){if(d<.001){const dl=Math.abs(b.x-x),dr=Math.abs(x+w-b.x),dt=Math.abs(b.y-y),db=Math.abs(y+h-b.y),m=Math.min(dl,dr,dt,db);if(m===dl)dx=-1;else if(m===dr)dx=1;else if(m===dt)dy=-1;else dy=1;d=1;}const nxv=dx/d,nyv=dy/d;b.x+=nxv*(9-d);b.y+=nyv*(9-d);const dot=b.vx*nxv+b.vy*nyv;if(dot<0){b.vx-=1.72*dot*nxv;b.vy-=1.72*dot*nyv;}}}
+function collideBumper(b,bumper){const[x,y,r]=bumper;let dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy),min=9+r;if(d<min){if(d<.001){dx=1;d=1;}const nx=dx/d,ny=dy/d;b.x=x+nx*min;b.y=y+ny*min;const dot=b.vx*nx+b.vy*ny;if(dot<0){b.vx-=1.9*dot*nx;b.vy-=1.9*dot*ny;}}}
+function physics(r,dt){if(r.status!=='playing'||!r.shotActive)return;const c=holes[r.hole];let moving=false;for(let i=0;i<r.balls.length;i++){const b=r.balls[i];if(b.holed)continue;const speed=Math.hypot(b.vx,b.vy),steps=Math.max(1,Math.ceil(speed*dt/3)),sub=dt/steps;for(let k=0;k<steps;k++){b.x+=b.vx*sub;b.y+=b.vy*sub;for(const rect of c.walls.concat(c.blocks))collideRect(b,rect);for(const bum of c.bumpers)collideBumper(b,bum);for(const [x,y,w,h] of c.water){if(b.x>x&&b.x<x+w&&b.y>y&&b.y<y+h){b.x=c.start[0];b.y=c.start[1]+(i-(r.players.length-1)/2)*25;b.vx=0;b.vy=0;r.strokes[i]++;break;}}}
+let friction=1.05;for(const[x,y,w,h]of c.sand)if(b.x>x&&b.x<x+w&&b.y>y&&b.y<y+h){friction=3.7;break;}const drag=Math.exp(-friction*dt);b.vx*=drag;b.vy*=drag;if(Math.hypot(b.vx,b.vy)<3.5){b.vx=0;b.vy=0;}else moving=true;if(Math.hypot(b.x-c.cup[0],b.y-c.cup[1])<15&&Math.hypot(b.vx,b.vy)<220){b.x=c.cup[0];b.y=c.cup[1];b.vx=0;b.vy=0;b.holed=true;}}
+if(!moving){r.shotActive=false;if(r.balls.every(b=>b.holed))r.status='holeDone';else for(let n=1;n<=r.players.length;n++){const j=(r.turn+n)%r.players.length;if(!r.balls[j].holed){r.turn=j;break;}}}}
+const server=http.createServer((req,res)=>{let p;try{p=req.url==='/'?'/index.html':decodeURIComponent(req.url.split('?')[0]);}catch{res.writeHead(400);return res.end('Bad request');}const root=path.resolve(ROOT),file=path.resolve(root,'.'+p);if(!file.startsWith(root+path.sep)&&file!==path.join(root,'index.html')){res.writeHead(403);return res.end();}fs.readFile(file,(e,data)=>{if(e){res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'});return res.end('Not found: '+p);}const ext=path.extname(file);res.writeHead(200,{'Content-Type':({'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'})[ext]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);});});
+const wss=new WebSocketServer({server});wss.on('connection',ws=>{ws.on('message',raw=>{let m;try{m=JSON.parse(raw)}catch{return error(ws,'Geçersiz mesaj.')}if(m.type==='create'){let code;do{code=Math.random().toString(36).slice(2,7).toUpperCase()}while(rooms.has(code));const p={id:Math.random().toString(36).slice(2),name:String(m.name||'Oyuncu 1').slice(0,18),ws};const r=freshRoom(code,p);rooms.set(code,r);ws.room=code;send(ws,{type:'joined',id:p.id,host:true});broadcast(r);}else if(m.type==='join'){const r=rooms.get(String(m.code||'').toUpperCase());if(!r)return error(ws,'Bu oda bulunamadı.');if(r.status!=='lobby'||r.players.length>=4)return error(ws,'Oda dolu veya oyun başlamış.');const p={id:Math.random().toString(36).slice(2),name:String(m.name||'Oyuncu').slice(0,18),ws};r.players.push(p);ws.room=r.code;send(ws,{type:'joined',id:p.id,host:false});broadcast(r);}else{const r=rooms.get(ws.room);if(!r)return;if(m.type==='start'&&r.players[0].ws===ws&&r.players.length>=2&&r.status==='lobby'){resetHole(r);broadcast(r);}else if(m.type==='shot'&&r.status==='playing'&&!r.shotActive&&r.players[r.turn].ws===ws){const b=r.balls[r.turn],a=Number(m.angle),power=Number(m.power);if(!b.holed&&Number.isFinite(a)&&Number.isFinite(power)){const p=Math.max(65,Math.min(520,power));b.vx=Math.cos(a)*p;b.vy=Math.sin(a)*p;r.strokes[r.turn]++;r.shotActive=true;broadcast(r);}}else if(m.type==='next'&&r.status==='holeDone'&&r.players[0].ws===ws){r.hole=(r.hole+1)%holes.length;resetHole(r);broadcast(r);}}});ws.on('close',()=>{const r=rooms.get(ws.room);if(!r)return;r.players=r.players.filter(p=>p.ws!==ws);if(!r.players.length)rooms.delete(r.code);else{if(r.turn>=r.players.length)r.turn=0;if(r.status==='playing'){r.status='lobby';r.shotActive=false;}broadcast(r);}});});
+let last=Date.now(),acc=0,net=0;setInterval(()=>{const now=Date.now(),dt=Math.min(.05,(now-last)/1000);last=now;for(const r of rooms.values()){physics(r,dt);if(r.status==='playing'&&r.shotActive){net++;if(net%3===0)broadcast(r);}else if(r._lastStatus!==r.status||r._lastTurn!==r.turn){r._lastStatus=r.status;r._lastTurn=r.turn;broadcast(r);}}},1000/60);
+server.listen(PORT,'0.0.0.0',()=>console.log(`BECO Mini Golf V4 running on ${PORT}`));
