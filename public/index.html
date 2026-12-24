@@ -1,135 +1,25 @@
-<!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BECO Mini Golf Online</title>
-<style>
-*{box-sizing:border-box}
-:root{--mint:#b8f5a8;--deep:#09251d;--panel:#102e27;--line:#315c49}
-body{margin:0;background:radial-gradient(ellipse at 50% -10%,#3b8063 0,#173d31 40%,#081b18 100%);color:#f5fff3;font-family:Inter,system-ui,Segoe UI,sans-serif;min-height:100vh}
-.wrap{max-width:1320px;margin:auto;padding:22px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
-.logo{font-size:27px;font-weight:950;letter-spacing:1.4px;text-shadow:0 3px 12px #0006}.logo span{color:var(--mint)}
-.pill{background:#0d2b23d9;border:1px solid #6da98766;padding:8px 14px;border-radius:20px;color:#d4f3dc;font-size:13px;box-shadow:0 5px 18px #0003}
-.panel{background:linear-gradient(145deg,#153c30f2,#0c261ff2);border:1px solid #74aa8050;border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 18px 45px #0005,inset 0 1px #ffffff0d}
-h2{margin:0 0 7px;font-size:23px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-input,button{font:inherit;border-radius:12px;border:1px solid #59846c;padding:12px 15px}
-input{background:#081e18;color:white;min-width:0;flex:1}
-button{cursor:pointer;background:linear-gradient(180deg,#c5ffad,#7bd68c);color:#10291b;font-weight:900;border:0;box-shadow:0 4px 0 #3e8b58,0 8px 18px #0003;transition:transform .12s,filter .12s}
-button:hover{filter:brightness(1.08);transform:translateY(-1px)}button:active{transform:translateY(2px);box-shadow:0 2px 0 #3e8b58}
-button.secondary{background:linear-gradient(180deg,#315e4c,#214536);color:#effff0;box-shadow:0 4px 0 #102d22}
-button:disabled{opacity:.45;cursor:not-allowed;transform:none}
-.gamegrid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;align-items:start}
-.courseframe{padding:9px;border-radius:20px;background:linear-gradient(145deg,#b6e3a2,#386f4c 35%,#173b2a);box-shadow:0 18px 35px #0006,inset 0 2px 3px #fff9}
-canvas{width:100%;height:auto;display:block;border-radius:13px;background:#39804d;touch-action:none;box-shadow:inset 0 0 0 1px #ffffff44}
-.side{display:flex;flex-direction:column;gap:12px}
-.stat{background:linear-gradient(145deg,#0a241c,#14392c);border:1px solid #54846566;border-radius:16px;padding:14px;box-shadow:inset 0 1px #ffffff0c,0 7px 16px #0002}
-.muted{color:#a9d2b2;font-size:12px;font-weight:800;letter-spacing:1.2px}
-.big{font-size:25px;font-weight:950;color:#e9ffe5;text-shadow:0 2px 12px #0005}
-.player{display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px solid #ffffff18}.active{color:#c3ff9e;font-weight:900}
-.hidden{display:none}.hint{margin-top:12px;color:#c3dfc8;font-size:13px;line-height:1.5}
-.power{width:100%;accent-color:#a7f38f;padding:0;border:0;background:transparent}
-@media(max-width:850px){.gamegrid{grid-template-columns:1fr}.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.logo{font-size:21px}.wrap{padding:12px}}
-@media(max-width:480px){.side{grid-template-columns:1fr 1fr}.panel{padding:13px}.top{align-items:flex-start}.pill{font-size:11px}}
-</style></head><body><div class="wrap"><div class="top"><div class="logo">⛳ BECO <span>MINI GOLF</span></div><div class="pill" id="connection">Sunucuya bağlanıyor…</div></div>
-<section class="panel" id="lobby"><h2>Arkadaşınla sahaya çık</h2><p class="muted">Bir oda kur, kodu arkadaşına gönder veya onun koduyla katıl. En fazla 4 kişi.</p><div class="row"><input id="name" maxlength="18" placeholder="Oyuncu adın" value="Oyuncu"><button id="create">Oda kur</button></div><div class="row" style="margin-top:10px"><input id="roomcode" maxlength="5" placeholder="5 haneli oda kodu"><button class="secondary" id="join">Odaya katıl</button></div><div id="roominfo" class="hint"></div><div class="row" style="margin-top:12px"><button id="start" disabled>Maçı başlat (2 oyuncu gerekli)</button></div></section>
-<section class="panel hidden" id="game"><div class="gamegrid"><div><div class="courseframe"><canvas id="course" width="900" height="560"></canvas></div><div class="hint">Topun yanından geriye doğru sürükleyerek nişan al ve bırakınca vur. Sahayı yakınlaştırmadan tüm parkuru görebilirsin.</div></div><div class="side"><div class="stat"><div class="muted">PARKUR</div><div class="big" id="hole">1 / 3</div></div><div class="stat"><div class="muted">SIRA</div><div class="big" id="turn">—</div></div><div class="stat"><div class="muted">OYUNCULAR / VURUŞ</div><div id="scores"></div></div><div class="stat"><div class="muted">VURUŞ GÜCÜ</div><input id="power" class="power" type="range" min="80" max="430" value="300"><div class="row" style="margin-top:8px"><button id="shoot" disabled>VUR!</button><button id="next" class="secondary hidden">Sonraki parkur</button></div></div></div></div></section></div>
-<script>
-const $=id=>document.getElementById(id);let ws,me=null,isHost=false,state=null,aim=null,angle=-Math.PI/4,dragStart=null;const canvas=$('course'),ctx=canvas.getContext('2d');
-function connect(){const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}`);ws.onopen=()=>$('connection').textContent='● Sunucuya bağlı';ws.onclose=()=>{$('connection').textContent='Bağlantı kesildi · yenileniyor';setTimeout(connect,1800)};ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='error'){alert(m.message);return}if(m.type==='joined'){me=m.id;isHost=m.host;return}if(m.type==='state'){state=m;$('lobby').classList.toggle('hidden',m.status!=='lobby');$('game').classList.toggle('hidden',m.status==='lobby');$('roominfo').textContent=`Oda kodu: ${m.code} · Arkadaşına bu kodu gönder.`;$('start').disabled=!(isHost&&m.players.length>=2);$('start').textContent=m.players.length<2?'Arkadaşın bekleniyor…':'Maçı başlat';renderUI();draw();}}}
-connect();function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
-$('create').onclick=()=>send({type:'create',name:$('name').value||'Oyuncu'});$('join').onclick=()=>send({type:'join',name:$('name').value||'Oyuncu',code:$('roomcode').value.trim().toUpperCase()});$('start').onclick=()=>send({type:'start'});$('next').onclick=()=>send({type:'next'});
-function renderUI(){if(!state)return;$('hole').textContent=`${state.hole} / ${state.holeCount}`;const p=state.players[state.turn];$('turn').textContent=state.status==='holeDone'?'Parkur tamamlandı':p?.name||'—';$('scores').innerHTML=state.players.map((p,i)=>`<div class="player ${i===state.turn&&state.status==='playing'?'active':''}"><span>${p.name}${p.holed?' ✓':''}</span><b>${p.strokes}</b></div>`).join('');const myTurn=p?.id===me;$('shoot').disabled=!myTurn||state.status!=='playing'||!!state.balls[state.turn]?.holed||state.balls.some(b=>Math.hypot(b.vx,b.vy)>1);$('next').classList.toggle('hidden',!(state.status==='holeDone'&&isHost));}
-const colors=['#f4d35e','#66c7ff','#ff8a80','#d7a8ff'];
-
-function rr(x,y,w,h,r,fill,stroke=null,lw=1){
- ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}
-}
-function seeded(n){const v=Math.sin(n*127.1+78.233)*43758.5453;return v-Math.floor(v)}
-function drawTree(x,y,scale=1){
- ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
- ctx.fillStyle='#173d2a';ctx.beginPath();ctx.ellipse(4,9,20,9,0,0,Math.PI*2);ctx.fill();
- ctx.fillStyle='#704b2d';rr(-3,-15,7,24,3,'#805638');
- for(const [ox,oy,r,col] of [[0,-27,15,'#1d603d'],[-9,-19,12,'#28764a'],[9,-18,12,'#358451'],[0,-38,10,'#4a9856']]){
-  const g=ctx.createRadialGradient(ox-4,oy-5,2,ox,oy,r);g.addColorStop(0,'#77b96a');g.addColorStop(.55,col);g.addColorStop(1,'#16472f');
-  ctx.fillStyle=g;ctx.beginPath();ctx.arc(ox,oy,r,0,Math.PI*2);ctx.fill();
- }
- ctx.restore();
-}
-function draw(){
- if(!state)return;
- const c=state.course;ctx.clearRect(0,0,900,560);
- // rich course base
- const bg=ctx.createLinearGradient(0,0,900,560);bg.addColorStop(0,'#245e3b');bg.addColorStop(.5,'#3d8950');bg.addColorStop(1,'#1e5738');ctx.fillStyle=bg;ctx.fillRect(0,0,900,560);
- // outer landscaping and raised course lip
- rr(22,22,856,516,28,'#173f2c','#a8d18b',4);
- const turf=ctx.createLinearGradient(35,35,850,520);turf.addColorStop(0,'#4c9b58');turf.addColorStop(.48,'#3b874c');turf.addColorStop(1,'#2c7042');rr(39,39,822,482,21,turf,'#b3d78c',3);
- // mowing stripes and subtle grass grain
- ctx.save();ctx.beginPath();ctx.roundRect(42,42,816,476,18);ctx.clip();
- for(let i=0;i<9;i++){ctx.fillStyle=i%2?'#ffffff08':'#062d1710';ctx.fillRect(42+i*92,42,46,476)}
- for(let i=0;i<260;i++){let x=45+seeded(i+13)*810,y=45+seeded(i+891)*470;ctx.strokeStyle='#d9f3b31c';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+2,y-4);ctx.stroke()}
- ctx.restore();
- // edge flower beds and landscaping
- for(let i=0;i<13;i++){let x=65+i*63;drawTree(x,58+(i%2)*4,.48);drawTree(x,502-(i%2)*3,.45)}
- for(let i=0;i<6;i++){drawTree(58,112+i*70,.48);drawTree(842,112+i*70,.48)}
- // course boundary rails
- rr(34,34,832,492,18,null,'#d8edb4',5);
- rr(43,43,814,474,13,null,'#1a512f',2);
- // decorative fairway path, light green central strip
- const fair=ctx.createLinearGradient(0,100,0,460);fair.addColorStop(0,'#69ad61');fair.addColorStop(1,'#4b9954');
- ctx.globalAlpha=.34;rr(74,75,752,410,95,fair);ctx.globalAlpha=1;
- // sand traps with layered lip and grain
- for(const [x,y,w,h] of c.sand){
-  ctx.save();ctx.shadowColor='#102d19aa';ctx.shadowBlur=9;ctx.shadowOffsetY=4;
-  rr(x-4,y-4,w+8,h+8,22,'#987b48','#d8c18b',2);ctx.restore();
-  const sg=ctx.createLinearGradient(x,y,x+w,y+h);sg.addColorStop(0,'#f0d89a');sg.addColorStop(1,'#c5a66c');rr(x,y,w,h,19,sg,'#f5dfaa',2);
-  for(let j=0;j<65;j++){let sx=x+5+seeded(j+x)*Math.max(1,w-10),sy=y+5+seeded(j+y+99)*Math.max(1,h-10);ctx.fillStyle=j%2?'#9b7d4a55':'#fff2c455';ctx.beginPath();ctx.arc(sx,sy,1.2,0,Math.PI*2);ctx.fill()}
- }
- // water with shore, gradients and ripple highlights
- for(const [x,y,w,h] of c.water){
-  rr(x-5,y-5,w+10,h+10,20,'#b6c58b','#e5d9a0',2);
-  const wg=ctx.createLinearGradient(x,y,x+w,y+h);wg.addColorStop(0,'#6be0d2');wg.addColorStop(.45,'#219eb1');wg.addColorStop(1,'#145d83');rr(x,y,w,h,16,wg,'#b0f1e5',2);
-  for(let j=0;j<8;j++){let yy=y+12+j*(h-24)/8;ctx.strokeStyle='#d8ffff55';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+12+seeded(j+x)*12,yy);ctx.quadraticCurveTo(x+w*.48,yy-5,x+w-15,yy+2);ctx.stroke()}
-  ctx.fillStyle='#ffffff35';ctx.beginPath();ctx.ellipse(x+w*.28,y+h*.25,w*.13,4,-.2,0,Math.PI*2);ctx.fill();
- }
- // obstacles as raised timber/stone bumpers
- for(const [x,y,w,h] of c.blocks){
-  ctx.save();ctx.shadowColor='#102718aa';ctx.shadowBlur=12;ctx.shadowOffsetY=7;rr(x,y,w,h,8,'#7b6748','#e1c99a',2);ctx.restore();
-  const wood=ctx.createLinearGradient(x,y,x+w,y+h);wood.addColorStop(0,'#e0c28a');wood.addColorStop(.35,'#98764c');wood.addColorStop(1,'#5e4935');rr(x+3,y+3,w-6,h-6,6,wood,'#f0d9a5',1);
-  ctx.strokeStyle='#fff2c044';ctx.lineWidth=2;
-  if(w>h){for(let k=1;k<Math.floor(w/22);k++){ctx.beginPath();ctx.moveTo(x+k*22,y+5);ctx.lineTo(x+k*22,y+h-5);ctx.stroke()}}
-  else {for(let k=1;k<Math.floor(h/22);k++){ctx.beginPath();ctx.moveTo(x+5,y+k*22);ctx.lineTo(x+w-5,y+k*22);ctx.stroke()}}
- }
- // tee pad
- const tee= c.start;rr(tee[0]-23,tee[1]-19,46,38,9,'#d9e9bc','#f5ffe2',2);
- ctx.fillStyle='#315f3b';ctx.font='900 10px system-ui';ctx.textAlign='center';ctx.fillText('TEE',tee[0],tee[1]-25);ctx.textAlign='start';
- // cup shadow and cup
- ctx.fillStyle='#0b291d66';ctx.beginPath();ctx.ellipse(c.cup[0]+3,c.cup[1]+5,19,10,0,0,Math.PI*2);ctx.fill();
- const holeG=ctx.createRadialGradient(c.cup[0]-4,c.cup[1]-4,1,c.cup[0],c.cup[1],16);holeG.addColorStop(0,'#020d09');holeG.addColorStop(.7,'#07150f');holeG.addColorStop(1,'#5a7951');ctx.fillStyle=holeG;ctx.beginPath();ctx.ellipse(c.cup[0],c.cup[1],16,11,0,0,Math.PI*2);ctx.fill();
- // flag pole and flag
- ctx.strokeStyle='#f5f8df';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(c.cup[0]+2,c.cup[1]-5);ctx.lineTo(c.cup[0]+2,c.cup[1]-61);ctx.stroke();
- ctx.fillStyle='#f5fff0';ctx.beginPath();ctx.moveTo(c.cup[0]+4,c.cup[1]-60);ctx.lineTo(c.cup[0]+39,c.cup[1]-51);ctx.lineTo(c.cup[0]+4,c.cup[1]-40);ctx.closePath();ctx.fill();
- ctx.fillStyle='#e34e48';ctx.beginPath();ctx.moveTo(c.cup[0]+4,c.cup[1]-60);ctx.lineTo(c.cup[0]+39,c.cup[1]-51);ctx.lineTo(c.cup[0]+4,c.cup[1]-51);ctx.fill();
- // balls with soft shadows and glossy 3D highlights
- state.balls.forEach((b,i)=>{
-  if(b.holed)return;
-  ctx.fillStyle='#08241455';ctx.beginPath();ctx.ellipse(b.x+3,b.y+7,11,5,0,0,Math.PI*2);ctx.fill();
-  const g=ctx.createRadialGradient(b.x-3,b.y-4,1,b.x,b.y,10);g.addColorStop(0,'#ffffff');g.addColorStop(.22,colors[i%4]);g.addColorStop(1,colors[i%4]+'99');
-  ctx.fillStyle=g;ctx.beginPath();ctx.arc(b.x,b.y,9,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#ffffffbb';ctx.lineWidth=1.5;ctx.stroke();
-  ctx.fillStyle='#ffffffb0';ctx.beginPath();ctx.arc(b.x-3,b.y-4,2.1,0,Math.PI*2);ctx.fill();
-  if(i===state.turn&&state.status==='playing'){ctx.strokeStyle='#f7ffe5';ctx.lineWidth=2;ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc(b.x,b.y,16,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
- });
- if(aim&&state.balls[state.turn]){
-  const b=state.balls[state.turn],power=Number($('power').value);
-  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x+Math.cos(angle)*power*.55,b.y+Math.sin(angle)*power*.55);ctx.stroke();ctx.setLineDash([]);
-  ctx.fillStyle='#fff';ctx.font='bold 14px system-ui';ctx.fillText(`${Math.round(power)} güç`,b.x+12,b.y-18)
- }
- // course number plate
- rr(54,53,104,30,10,'#0a2a20cc','#b6e4a077',1);ctx.fillStyle='#edffe4';ctx.font='900 12px system-ui';ctx.fillText(`PARKUR  ${String(state.hole).padStart(2,'0')}`,66,73);
-}
-
-function pos(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*900/r.width,y:(e.clientY-r.top)*560/r.height}}
-canvas.addEventListener('pointerdown',e=>{if(!state||state.status!=='playing'||state.players[state.turn]?.id!==me||state.balls.some(b=>Math.hypot(b.vx,b.vy)>1))return;const b=state.balls[state.turn],p=pos(e);if(Math.hypot(p.x-b.x,p.y-b.y)>42)return;aim=p;dragStart=p;canvas.setPointerCapture(e.pointerId)});
-canvas.addEventListener('pointermove',e=>{if(!aim||!state)return;const p=pos(e),b=state.balls[state.turn],dx=b.x-p.x,dy=b.y-p.y;angle=Math.atan2(dy,dx);$('power').value=Math.min(430,Math.max(80,Math.hypot(dx,dy)*2.2));draw()});
-canvas.addEventListener('pointerup',()=>{if(!aim)return;aim=null;shoot()});canvas.addEventListener('pointercancel',()=>{aim=null;draw()});
-function shoot(){if(!state||state.players[state.turn]?.id!==me||state.status!=='playing')return;send({type:'shot',angle,power:Number($('power').value)})}
-$('shoot').onclick=shoot;
-window.addEventListener('keydown',e=>{if(e.code==='ArrowLeft')angle-=.08;if(e.code==='ArrowRight')angle+=.08;if(e.code==='ArrowUp')angle-=.08;if(e.code==='ArrowDown')angle+=.08;if(e.code==='Space'){e.preventDefault();shoot()}if(e.code.startsWith('Arrow'))draw()});
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BECO Mini Golf V4</title><style>
+*{box-sizing:border-box}:root{--mint:#c7ff9c;--deep:#071c17}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#4d8c67,#153a2c 48%,#061712);color:#f3ffe9;font-family:Inter,system-ui,Segoe UI,sans-serif;min-height:100vh}.wrap{max-width:1400px;margin:auto;padding:20px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;gap:12px}.logo{font-size:27px;font-weight:1000;letter-spacing:1px}.logo span{color:var(--mint)}.pill{background:#08251ddd;border:1px solid #a4d78c66;padding:8px 14px;border-radius:22px;font-size:13px}.panel{background:linear-gradient(145deg,#174331f5,#09261df5);border:1px solid #8fbd8055;border-radius:22px;padding:20px;margin:15px 0;box-shadow:0 18px 45px #0006}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}h2{margin:0 0 8px}input,button{font:inherit;border-radius:12px;padding:12px 15px;border:1px solid #628b68}input{background:#071d16;color:white;flex:1;min-width:0}button{cursor:pointer;background:linear-gradient(#d4ffae,#83dc8c);color:#102b1b;font-weight:900;border:0;box-shadow:0 4px 0 #448951}button.secondary{background:linear-gradient(#396b51,#214632);color:white;box-shadow:0 4px 0 #102c20}button:disabled{opacity:.4;cursor:not-allowed}.gamegrid{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:17px}.courseframe{padding:9px;border-radius:20px;background:linear-gradient(145deg,#d4efaa,#39774b 55%,#153e2b);box-shadow:0 20px 40px #0007}canvas{width:100%;height:auto;display:block;border-radius:13px;touch-action:none;background:#2c7444}.side{display:flex;flex-direction:column;gap:11px}.stat{background:linear-gradient(145deg,#09251b,#17432f);border:1px solid #6d9d7355;border-radius:15px;padding:14px}.muted{color:#b7d7b0;font-size:11px;font-weight:900;letter-spacing:1.3px}.big{font-size:24px;font-weight:950}.player{display:flex;justify-content:space-between;padding:9px 2px;border-bottom:1px solid #ffffff20}.active{color:#d0ff9f;font-weight:900}.hint{color:#c6dfc3;font-size:13px;line-height:1.5;margin-top:12px}.hidden{display:none}.power{width:100%;accent-color:#c7ff9c;padding:0}.tag{font-size:11px;color:#d7f0c8}@media(max-width:850px){.gamegrid{grid-template-columns:1fr}.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:11px}.logo{font-size:21px}}
+</style></head><body><div class="wrap"><div class="top"><div class="logo">⛳ BECO <span>MINI GOLF V4</span></div><div class="pill" id="connection">Sunucuya bağlanıyor…</div></div><section class="panel" id="lobby"><h2>Arkadaşınla sahaya çık</h2><p class="muted">9 farklı parkur · Çevrimiçi çok oyunculu · En fazla 4 kişi</p><div class="row"><input id="name" maxlength="18" placeholder="Oyuncu adın" value="Oyuncu"><button id="create">Oda kur</button></div><div class="row" style="margin-top:10px"><input id="roomcode" maxlength="5" placeholder="5 haneli oda kodu"><button class="secondary" id="join">Odaya katıl</button></div><div id="roominfo" class="hint"></div><div class="row" style="margin-top:12px"><button id="start" disabled>Maçı başlat (2 oyuncu gerekli)</button></div></section><section class="panel hidden" id="game"><div class="gamegrid"><div><div class="courseframe"><canvas id="course" width="900" height="560"></canvas></div><div class="hint">Topun yakınına basıp geriye doğru sürükle. Ne kadar geriye çekersen vuruş o kadar güçlü olur. Klavyede ok tuşları yönü, boşluk vuruşu kontrol eder.</div></div><div class="side"><div class="stat"><div class="muted">PARKUR</div><div class="big" id="hole">1 / 9</div><div class="tag" id="courseName">Garden Run</div></div><div class="stat"><div class="muted">SIRA</div><div class="big" id="turn">—</div></div><div class="stat"><div class="muted">OYUNCULAR / VURUŞ</div><div id="scores"></div></div><div class="stat"><div class="muted">VURUŞ GÜCÜ</div><input id="power" class="power" type="range" min="65" max="520" value="300"><div class="row" style="margin-top:10px"><button id="shoot" disabled>VUR!</button><button id="next" class="secondary hidden">Sonraki parkur</button></div></div></div></div></section></div><script>
+const $=id=>document.getElementById(id);let ws,me=null,isHost=false,state=null,aim=false,angle=0,lastState=null,renderState=null,aimPower=300,visualBalls=[];const canvas=$('course'),ctx=canvas.getContext('2d',{alpha:false});const colors=['#ffdb54','#65d5ff','#ff8d88','#d7a3ff'];
+function connect(){ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}`);ws.onopen=()=>$('connection').textContent='● Sunucuya bağlı';ws.onclose=()=>{$('connection').textContent='Bağlantı kesildi · yeniden bağlanıyor';setTimeout(connect,1800)};ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='error'){alert(m.message);return}if(m.type==='joined'){me=m.id;isHost=m.host;return}if(m.type==='state'){lastState=renderState;state=m;renderState=m;$('lobby').classList.toggle('hidden',m.status!=='lobby');$('game').classList.toggle('hidden',m.status==='lobby');$('roominfo').textContent=`Oda kodu: ${m.code} · Arkadaşına bu kodu gönder.`;$('start').disabled=!(isHost&&m.players.length>=2);$('start').textContent=m.players.length<2?'Arkadaşın bekleniyor…':'Maçı başlat';renderUI();}}}connect();function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
+$('create').onclick=()=>send({type:'create',name:$('name').value||'Oyuncu'});$('join').onclick=()=>send({type:'join',name:$('name').value||'Oyuncu',code:$('roomcode').value.trim().toUpperCase()});$('start').onclick=()=>send({type:'start'});$('next').onclick=()=>send({type:'next'});function renderUI(){if(!state)return;const p=state.players[state.turn];$('hole').textContent=`${state.hole} / ${state.holeCount}`;$('courseName').textContent=state.course.name||'Parkur';$('turn').textContent=state.status==='holeDone'?'Parkur tamamlandı':p?.name||'—';$('scores').innerHTML=state.players.map((p,i)=>`<div class="player ${i===state.turn&&state.status==='playing'?'active':''}"><span>${p.name}${p.holed?' ✓':''}</span><b>${p.strokes}</b></div>`).join('');$('shoot').disabled=p?.id!==me||state.status!=='playing'||!!state.balls[state.turn]?.holed||state.balls.some(b=>Math.hypot(b.vx,b.vy)>1);$('next').classList.toggle('hidden',!(state.status==='holeDone'&&isHost));}
+function rr(x,y,w,h,r,fill,stroke,lw=1){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}}function seed(n){let v=Math.sin(n*127.1+78.233)*43758.5453;return v-Math.floor(v)}
+function tree(x,y,s=1){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#102e20';ctx.beginPath();ctx.ellipse(4,9,20,9,0,0,7);ctx.fill();rr(-3,-15,7,24,3,'#765034');for(const[oX,oY,r,col]of[[0,-27,15,'#1b603b'],[-9,-19,12,'#28784a'],[9,-18,12,'#348a50'],[0,-38,10,'#55a65c']]){let g=ctx.createRadialGradient(oX-4,oY-5,2,oX,oY,r);g.addColorStop(0,'#8acb70');g.addColorStop(1,col);ctx.fillStyle=g;ctx.beginPath();ctx.arc(oX,oY,r,0,7);ctx.fill()}ctx.restore()}
+function draw(){if(!state)return;const c=state.course;const balls=visualBalls.length===state.balls.length?visualBalls:state.balls;ctx.clearRect(0,0,900,560);let bg=ctx.createLinearGradient(0,0,900,560);bg.addColorStop(0,'#194d31');bg.addColorStop(1,'#092b20');ctx.fillStyle=bg;ctx.fillRect(0,0,900,560);rr(20,20,860,520,30,'#142f21','#d0e8a5',4);let turf=ctx.createLinearGradient(30,30,870,530);turf.addColorStop(0,'#71b95e');turf.addColorStop(.5,'#3f914e');turf.addColorStop(1,'#2c713f');rr(37,37,826,486,22,turf,'#d4e9a6',4);
+ctx.save();ctx.beginPath();ctx.roundRect(40,40,820,480,20);ctx.clip();for(let i=0;i<16;i++){ctx.fillStyle=i%2?'#ffffff0b':'#063b1b0c';ctx.fillRect(40+i*52,40,26,480)}for(let i=0;i<450;i++){let x=42+seed(i+21)*815,y=42+seed(i+891)*475;ctx.strokeStyle='#e4f8bd1b';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+2,y-4);ctx.stroke()}ctx.restore();for(let i=0;i<13;i++){tree(65+i*63,57,.43);tree(65+i*63,503,.43)}for(let i=0;i<6;i++){tree(57,115+i*67,.43);tree(843,115+i*67,.43)}
+// decorative fairway path
+ctx.save();ctx.globalAlpha=.27;ctx.strokeStyle='#d4f7a1';ctx.lineWidth=76;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(c.start[0],c.start[1]);ctx.bezierCurveTo(280,70,550,490,c.cup[0],c.cup[1]);ctx.stroke();ctx.restore();
+for(const[x,y,w,h]of c.sand){ctx.save();ctx.shadowColor='#0008';ctx.shadowBlur=8;rr(x-4,y-4,w+8,h+8,22,'#8f7545','#e2c58a',2);ctx.restore();let g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#f4dfa7');g.addColorStop(1,'#bd9c60');rr(x,y,w,h,19,g,'#f7e6b7',2);for(let i=0;i<35;i++){ctx.fillStyle=i%2?'#a9884d55':'#fff3ce77';ctx.beginPath();ctx.arc(x+seed(i+x)*w,y+seed(i+y+77)*h,1.3,0,7);ctx.fill()}}
+for(const[x,y,w,h]of c.water){rr(x-5,y-5,w+10,h+10,19,'#d4d19a','#f4e4b1',2);let g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#77e5d7');g.addColorStop(.5,'#168eaa');g.addColorStop(1,'#124f7b');rr(x,y,w,h,16,g,'#baf8ed',2);for(let j=0;j<7;j++){let yy=y+12+j*(h-24)/7;ctx.strokeStyle='#e1ffff66';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+8,yy);ctx.quadraticCurveTo(x+w*.5,yy-5,x+w-8,yy+2);ctx.stroke()}}
+for(const[x,y,w,h]of c.ramps||[]){ctx.save();ctx.shadowColor='#0007';ctx.shadowBlur=10;ctx.shadowOffsetY=6;rr(x,y,w,h,13,'#b28a52','#f0d39a',2);ctx.restore();let g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#dfbd7d');g.addColorStop(1,'#775337');rr(x+5,y+5,w-10,h-10,10,g,'#f6dfaa',1);ctx.fillStyle='#fff0c6aa';ctx.font='bold 12px system-ui';ctx.fillText('▲',x+w/2-5,y+h/2+4)}
+for(const[x,y,w,h]of c.blocks){ctx.save();ctx.shadowColor='#0009';ctx.shadowBlur=10;ctx.shadowOffsetY=6;rr(x,y,w,h,8,'#59432f','#ead1a0',2);ctx.restore();let g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#d9b77b');g.addColorStop(.45,'#96704a');g.addColorStop(1,'#59432f');rr(x+3,y+3,w-6,h-6,6,g,'#f0d7a4',1);ctx.strokeStyle='#fff2c044';for(let k=1;k<(w>h?w:h)/22;k++){ctx.beginPath();if(w>h){ctx.moveTo(x+k*22,y+4);ctx.lineTo(x+k*22,y+h-4)}else{ctx.moveTo(x+4,y+k*22);ctx.lineTo(x+w-4,y+k*22)}ctx.stroke()}}
+for(const[x,y,r]of c.bumpers||[]){ctx.fillStyle='#071e15aa';ctx.beginPath();ctx.ellipse(x+3,y+6,r+3,r*.55,0,0,7);ctx.fill();let g=ctx.createRadialGradient(x-r/3,y-r/3,2,x,y,r);g.addColorStop(0,'#fff2b5');g.addColorStop(.35,'#d58b42');g.addColorStop(1,'#633d25');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle='#f8d59b';ctx.lineWidth=2;ctx.stroke()}
+// tee and hole
+rr(c.start[0]-23,c.start[1]-19,46,38,9,'#e5efc8','#fff',2);ctx.fillStyle='#315d37';ctx.font='900 10px system-ui';ctx.textAlign='center';ctx.fillText('TEE',c.start[0],c.start[1]-25);ctx.textAlign='start';ctx.fillStyle='#061b13aa';ctx.beginPath();ctx.ellipse(c.cup[0]+3,c.cup[1]+5,19,10,0,0,7);ctx.fill();ctx.fillStyle='#07120e';ctx.beginPath();ctx.ellipse(c.cup[0],c.cup[1],16,11,0,0,7);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(c.cup[0]+2,c.cup[1]-5);ctx.lineTo(c.cup[0]+2,c.cup[1]-62);ctx.stroke();ctx.fillStyle='#ef554e';ctx.beginPath();ctx.moveTo(c.cup[0]+4,c.cup[1]-60);ctx.lineTo(c.cup[0]+40,c.cup[1]-51);ctx.lineTo(c.cup[0]+4,c.cup[1]-42);ctx.fill();
+balls.forEach((b,i)=>{if(b.holed)return;ctx.fillStyle='#061c1455';ctx.beginPath();ctx.ellipse(b.x+3,b.y+7,11,5,0,0,7);ctx.fill();let g=ctx.createRadialGradient(b.x-3,b.y-4,1,b.x,b.y,10);g.addColorStop(0,'#fff');g.addColorStop(.25,colors[i%4]);g.addColorStop(1,colors[i%4]+'bb');ctx.fillStyle=g;ctx.beginPath();ctx.arc(b.x,b.y,9,0,7);ctx.fill();ctx.strokeStyle='#ffffffbb';ctx.lineWidth=1.5;ctx.stroke();if(i===state.turn&&state.status==='playing'){ctx.strokeStyle='#fff';ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc(b.x,b.y,16,0,7);ctx.stroke();ctx.setLineDash([])}});
+if(aim&&balls[state.turn]){const b=balls[state.turn],p=Number($('power').value);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x+Math.cos(angle)*p*.55,b.y+Math.sin(angle)*p*.55);ctx.stroke();ctx.setLineDash([])}rr(54,53,130,30,10,'#08291dcc','#c4e8a077');ctx.fillStyle='#fff';ctx.font='900 12px system-ui';ctx.fillText(`PARKUR ${String(state.hole).padStart(2,'0')} · PAR ${c.par}`,66,73)}
+function pos(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*900/r.width,y:(e.clientY-r.top)*560/r.height}}canvas.addEventListener('pointerdown',e=>{if(!state||state.status!=='playing'||state.players[state.turn]?.id!==me||state.balls.some(b=>Math.hypot(b.vx,b.vy)>1))return;const b=state.balls[state.turn],p=pos(e);if(Math.hypot(p.x-b.x,p.y-b.y)>46)return;aim=true;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!aim||!state)return;const p=pos(e),b=state.balls[state.turn],dx=b.x-p.x,dy=b.y-p.y;angle=Math.atan2(dy,dx);$('power').value=Math.min(520,Math.max(65,Math.hypot(dx,dy)*2.7))});canvas.addEventListener('pointerup',()=>{if(!aim)return;aim=false;shoot()});canvas.addEventListener('pointercancel',()=>{aim=false});function shoot(){if(!state||state.players[state.turn]?.id!==me||state.status!=='playing')return;send({type:'shot',angle,power:Number($('power').value)})}$('shoot').onclick=shoot;window.addEventListener('keydown',e=>{if(e.code==='ArrowLeft'||e.code==='ArrowDown')angle-=.08;if(e.code==='ArrowRight'||e.code==='ArrowUp')angle+=.08;if(e.code==='Space'){e.preventDefault();shoot()}});
+// Render at display refresh rate; network snapshots arrive at 20 Hz.
+let lastDraw=0;function frame(t){if(state&&state.balls){if(visualBalls.length!==state.balls.length)visualBalls=state.balls.map(b=>({...b}));else state.balls.forEach((b,i)=>{const v=visualBalls[i];v.x+=(b.x-v.x)*.24;v.y+=(b.y-v.y)*.24;v.vx=b.vx;v.vy=b.vy;v.holed=b.holed;});}if(t-lastDraw>15){draw();lastDraw=t}requestAnimationFrame(frame)}requestAnimationFrame(frame);
 </script></body></html>
